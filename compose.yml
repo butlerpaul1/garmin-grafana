@@ -16,6 +16,7 @@ services:
       - INFLUXDB_USERNAME=influxdb_user # user should have read/write access to INFLUXDB_DATABASE (Required for influxdb 1.x, ignore for influxdb 3.x - set the 3.x specific variables)
       - INFLUXDB_PASSWORD=influxdb_secret_password # (Required for influxdb 1.x, ignore for influxdb 3.x - set the 3.x specific variables)
       - INFLUXDB_DATABASE=GarminStats
+      - RUN_ONCE=False # Set to True for a scheduled Container Apps job or local one-shot validation.
       - GARMINCONNECT_IS_CN=False # Set this to True if you are in mainland China or use Garmin-cn (Default False)
       #####################################################################################
       - GARMINCONNECT_EMAIL=placeholder # optional, read the setup docs. (remove or comment out this line altogether if not used)
