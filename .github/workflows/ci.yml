@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'infra/**'
+      - 'docker/**'
+      - 'Dockerfile'
+      - 'pyproject.toml'
+      - 'uv.lock'
+      - 'Grafana_Dashboard/**'
+      - 'Grafana_Datasource/**'
+      - '.github/workflows/**'
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'infra/**'
+      - 'docker/**'
+      - 'Dockerfile'
+      - 'pyproject.toml'
+      - 'uv.lock'
+      - 'Grafana_Dashboard/**'
+      - 'Grafana_Datasource/**'
+      - '.github/workflows/**'
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Compile Python source
+        run: python -m compileall -q src/garmin_grafana
+      - name: Build Bicep
+        run: az bicep build --file infra/main.bicep
+      - name: Build fetcher image
+        run: docker build --tag garmin-fetcher:ci .
+      - name: Build Grafana image
+        run: docker build --file docker/grafana/Dockerfile --tag garmin-grafana:ci .

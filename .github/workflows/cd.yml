@@ -1,0 +1,80 @@
+name: CD
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      IMAGE_TAG: ${{ github.sha }}
+      REGISTRY: butlerpaul1.azurecr.io
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Sign in to Azure Container Registry
+        run: az acr login --name butlerpaul1
+      - uses: docker/setup-buildx-action@v3
+      - name: Build and push fetcher image
+        run: docker buildx build --push --tag "$REGISTRY/garmin-fetcher:$IMAGE_TAG" .
+      - name: Build and push Grafana image
+        run: docker buildx build --push --file docker/grafana/Dockerfile --tag "$REGISTRY/garmin-grafana:$IMAGE_TAG" .
+      - name: Compile Bicep
+        run: az bicep build --file infra/main.bicep
+      - name: What-if deployment
+        env:
+          GARMIN_EMAIL: ${{ secrets.GARMINCONNECT_EMAIL }}
+          GARMIN_PASSWORD: ${{ secrets.GARMINCONNECT_BASE64_PASSWORD }}
+          INFLUX_PASSWORD: ${{ secrets.INFLUXDB_PASSWORD }}
+          GRAFANA_PASSWORD: ${{ secrets.GRAFANA_ADMIN_PASSWORD }}
+        run: |
+          az deployment group what-if \
+            --resource-group "${{ vars.AZURE_RESOURCE_GROUP }}" \
+            --template-file infra/main.bicep \
+            --parameters namePrefix="${{ vars.AZURE_NAME_PREFIX }}" \
+              acrResourceGroupName="${{ vars.ACR_RESOURCE_GROUP || vars.AZURE_RESOURCE_GROUP }}" \
+              fetcherImage="$REGISTRY/garmin-fetcher:$IMAGE_TAG" \
+              grafanaImage="$REGISTRY/garmin-grafana:$IMAGE_TAG" \
+              scheduleStartHour=${{ vars.SCHEDULE_START_HOUR || '6' }} \
+              scheduleEndHour=${{ vars.SCHEDULE_END_HOUR || '21' }} \
+              garminEmail="$GARMIN_EMAIL" garminBase64Password="$GARMIN_PASSWORD" \
+              influxPassword="$INFLUX_PASSWORD" grafanaAdminPassword="$GRAFANA_PASSWORD"
+      - name: Deploy Bicep
+        env:
+          GARMIN_EMAIL: ${{ secrets.GARMINCONNECT_EMAIL }}
+          GARMIN_PASSWORD: ${{ secrets.GARMINCONNECT_BASE64_PASSWORD }}
+          INFLUX_PASSWORD: ${{ secrets.INFLUXDB_PASSWORD }}
+          GRAFANA_PASSWORD: ${{ secrets.GRAFANA_ADMIN_PASSWORD }}
+        run: |
+          az deployment group create \
+            --resource-group "${{ vars.AZURE_RESOURCE_GROUP }}" \
+            --template-file infra/main.bicep \
+            --parameters namePrefix="${{ vars.AZURE_NAME_PREFIX }}" \
+              acrResourceGroupName="${{ vars.ACR_RESOURCE_GROUP || vars.AZURE_RESOURCE_GROUP }}" \
+              fetcherImage="$REGISTRY/garmin-fetcher:$IMAGE_TAG" \
+              grafanaImage="$REGISTRY/garmin-grafana:$IMAGE_TAG" \
+              scheduleStartHour=${{ vars.SCHEDULE_START_HOUR || '6' }} \
+              scheduleEndHour=${{ vars.SCHEDULE_END_HOUR || '21' }} \
+              garminEmail="$GARMIN_EMAIL" garminBase64Password="$GARMIN_PASSWORD" \
+              influxPassword="$INFLUX_PASSWORD" grafanaAdminPassword="$GRAFANA_PASSWORD"
