@@ -4,12 +4,12 @@ datasources:
     uid: garmin_influxdb
     type: influxdb
     access: proxy
-    url: http://influxdb:8086
+    url: $__env{INFLUXDB_URL}
     user: influxdb_user
     database: GarminStats
     isDefault: true
     editable: true
     secureJsonData:
-      password: influxdb_secret_password
+      password: $__env{INFLUXDB_PASSWORD}
     jsonData:
       httpMode: GET
